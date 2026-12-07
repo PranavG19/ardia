@@ -32,16 +32,20 @@ jobs:
           git diff --stat HEAD
           set +e
           cargo test -p ardia-ui --lib "$TEST_NAME" 2>&1 | tee "$RUNNER_TEMP/before.txt"
-          echo "exit: ${PIPESTATUS[0]}" | tee -a "$RUNNER_TEMP/before.txt"
-          if [ "${PIPESTATUS[0]}" = 0 ]; then echo "expected the test to fail without the fix"; exit 1; fi
+          status=${PIPESTATUS[0]}
+          echo "exit: $status" | tee -a "$RUNNER_TEMP/before.txt"
+          if [ "$status" = 0 ]; then echo "expected the test to fail without the fix"; exit 1; fi
       - name: Run the new test with the fix
         run: |
           git checkout HEAD -- crates/ardia-ui/src/popovers/menu_items.rs
           git diff --stat HEAD
           set -o pipefail
           cargo test -p ardia-ui --lib "$TEST_NAME" 2>&1 | tee "$RUNNER_TEMP/after.txt"
+          echo "exit: ${PIPESTATUS[0]}" | tee -a "$RUNNER_TEMP/after.txt"
       - name: Run every ardia-ui test with the fix
-        run: cargo test -p ardia-ui 2>&1 | tee "$RUNNER_TEMP/all.txt"
+        run: |
+          set -o pipefail
+          cargo test -p ardia-ui 2>&1 | tee "$RUNNER_TEMP/all.txt"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
