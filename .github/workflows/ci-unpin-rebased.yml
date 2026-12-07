@@ -1,0 +1,47 @@
+name: Checks for the rebased nested pinned folder Unpin fix
+on:
+  push:
+    branches: [ci/unpin-rebased]
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      CARGO_TERM_COLOR: never
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      FIX_COMMIT: 16262de9e
+      TEST_NAME: unpin_on_a_tab_in_a_nested_pinned_folder_moves_it_to_the_tab_list
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 5
+          persist-credentials: false
+      - uses: ./.github/actions/rust-env
+        with:
+          cache_prefix: ci-unpin-rebased-v1
+          lock_hash: ${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          linux_packages: "true"
+          use_lld: "true"
+      - name: Clippy
+        run: cargo clippy --locked --no-deps -p ardia-ui --all-targets -- -D warnings
+      - name: Run the new test with the fix reverted
+        run: |
+          git checkout "$FIX_COMMIT~1" -- crates/ardia-ui/src/popovers/menu_items.rs
+          set +e
+          cargo test -p ardia-ui --lib "$TEST_NAME" 2>&1 | tee "$RUNNER_TEMP/before.txt"
+          status=${PIPESTATUS[0]}
+          echo "exit: $status" | tee -a "$RUNNER_TEMP/before.txt"
+          git checkout HEAD -- crates/ardia-ui/src/popovers/menu_items.rs
+          if [ "$status" = 0 ]; then echo "expected the test to fail without the fix"; exit 1; fi
+      - name: Run every ardia-ui test with the fix
+        run: |
+          set -o pipefail
+          cargo test --locked -p ardia-ui 2>&1 | tee "$RUNNER_TEMP/all.txt"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: unpin-rebased
+          path: ${{ runner.temp }}/*.txt
+          if-no-files-found: ignore
