@@ -1,0 +1,50 @@
+name: Proof for the nested pinned folder Unpin fix
+on:
+  push:
+    branches: [proof/unpin-nested-pinned-folder]
+jobs:
+  proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      CARGO_TERM_COLOR: never
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      FIX_COMMIT: b95000b0f
+      TEST_NAME: unpin_on_a_tab_in_a_nested_pinned_folder_moves_it_to_the_tab_list
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 5
+          persist-credentials: false
+      - uses: ./.github/actions/rust-env
+        with:
+          cache_prefix: proof-unpin-v1
+          lock_hash: ${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          linux_packages: "true"
+          use_lld: "true"
+      - name: Build the test binary
+        run: cargo test -p ardia-ui --lib --no-run
+      - name: Run the new test with the fix reverted
+        run: |
+          git checkout "$FIX_COMMIT~1" -- crates/ardia-ui/src/popovers/menu_items.rs
+          git diff --stat HEAD
+          set +e
+          cargo test -p ardia-ui --lib "$TEST_NAME" 2>&1 | tee "$RUNNER_TEMP/before.txt"
+          echo "exit: ${PIPESTATUS[0]}" | tee -a "$RUNNER_TEMP/before.txt"
+          if [ "${PIPESTATUS[0]}" = 0 ]; then echo "expected the test to fail without the fix"; exit 1; fi
+      - name: Run the new test with the fix
+        run: |
+          git checkout HEAD -- crates/ardia-ui/src/popovers/menu_items.rs
+          git diff --stat HEAD
+          set -o pipefail
+          cargo test -p ardia-ui --lib "$TEST_NAME" 2>&1 | tee "$RUNNER_TEMP/after.txt"
+      - name: Run every ardia-ui test with the fix
+        run: cargo test -p ardia-ui 2>&1 | tee "$RUNNER_TEMP/all.txt"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: unpin-proof
+          path: ${{ runner.temp }}/*.txt
+          if-no-files-found: ignore
