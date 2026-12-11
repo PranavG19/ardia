@@ -12,7 +12,7 @@ jobs:
         include:
           - name: typed-fragment-open-tab
             crate: ardia-state
-            revert: git apply -R ../ci/fragment-fix-only.patch
+            revert: git apply -R .recheck-ci/fragment-fix-only.patch
             tests: a_typed_address_keeps_its_fragment_when_an_open_tab_shows_the_page_at_another
             test_args: --lib
           - name: close-many-tab-below
@@ -31,24 +31,20 @@ jobs:
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"
-    defaults:
-      run:
-        working-directory: src
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: rb/${{ matrix.name }}
-          path: src
           fetch-depth: 3
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          path: ci
+          path: .recheck-ci
           persist-credentials: false
-      - uses: ./src/.github/actions/rust-env
+      - uses: ./.github/actions/rust-env
         with:
           cache_prefix: recheck-${{ matrix.name }}-v1
-          lock_hash: ${{ hashFiles('src/rust-toolchain.toml', 'src/Cargo.lock') }}
+          lock_hash: ${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
           linux_packages: "true"
           use_lld: "true"
       - name: Rustfmt
@@ -63,8 +59,8 @@ jobs:
           cargo test --locked -p ${{ matrix.crate }} ${{ matrix.test_args }} ${{ matrix.tests }} 2>&1 | tee "$RUNNER_TEMP/before.txt"
           status=${PIPESTATUS[0]}
           echo "exit: $status" | tee -a "$RUNNER_TEMP/before.txt"
-          git checkout -- .
-          git diff --exit-code
+          git checkout -- crates
+          git diff --exit-code -- crates
           if [ "$status" = 0 ]; then echo "expected the new tests to fail without the fix"; exit 1; fi
       - name: New tests pass with the fix
         run: |
