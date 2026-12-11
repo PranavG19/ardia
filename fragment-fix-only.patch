@@ -1,5 +1,5 @@
 diff --git a/crates/ardia-state/src/omnibox/suggest.rs b/crates/ardia-state/src/omnibox/suggest.rs
-index 115b8cfac..f0cc1f24c 100644
+index 115b8cfac..00473cf0d 100644
 --- a/crates/ardia-state/src/omnibox/suggest.rs
 +++ b/crates/ardia-state/src/omnibox/suggest.rs
 @@ -210,6 +210,13 @@ pub fn page_key(url: &str) -> String {

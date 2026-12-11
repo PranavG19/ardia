@@ -59,7 +59,7 @@ jobs:
           cargo test --locked -p ${{ matrix.crate }} ${{ matrix.test_args }} ${{ matrix.tests }} 2>&1 | tee "$RUNNER_TEMP/before.txt"
           status=${PIPESTATUS[0]}
           echo "exit: $status" | tee -a "$RUNNER_TEMP/before.txt"
-          git checkout -- crates
+          git checkout HEAD -- crates
           git diff --exit-code -- crates
           if [ "$status" = 0 ]; then echo "expected the new tests to fail without the fix"; exit 1; fi
       - name: New tests pass with the fix
