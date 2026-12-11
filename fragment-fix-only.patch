@@ -1,0 +1,51 @@
+diff --git a/crates/ardia-state/src/omnibox/suggest.rs b/crates/ardia-state/src/omnibox/suggest.rs
+index 115b8cfac..f0cc1f24c 100644
+--- a/crates/ardia-state/src/omnibox/suggest.rs
++++ b/crates/ardia-state/src/omnibox/suggest.rs
+@@ -210,6 +210,13 @@ pub fn page_key(url: &str) -> String {
+     format!("{}{}", document_key(url), route_of(url))
+ }
+ 
++fn plain_fragment(url: &str) -> &str {
++    match url.find('#') {
++        Some(at) if route_of(url).is_empty() => &url[at..],
++        _ => "",
++    }
++}
++
+ pub fn with_root_slash(url: &str) -> String {
+     let lower = url.get(..8).unwrap_or(url).to_ascii_lowercase();
+     let after = if lower.starts_with("https://") {
+@@ -1192,17 +1199,28 @@ pub fn build_suggestions(
+         if !options.switch_to_open_tab {
+             return None;
+         }
+-        let tab = tab_of.get(&page_key(&with_root_slash(url)))?;
+-        let shown = tabs.iter().find(|t| *t.id == *tab)?;
++        let opened = with_root_slash(url);
++        let key = page_key(&opened);
++        let fragment = plain_fragment(&opened);
++        let shown = if fragment.is_empty() {
++            let tab = tab_of.get(&key)?;
++            tabs.iter().find(|t| *t.id == *tab)?
++        } else {
++            tabs.iter().find(|t| {
++                Some(t.id) != options.current_tab
++                    && plain_fragment(t.url) == fragment
++                    && page_key(t.url) == key
++            })?
++        };
+         Some(Suggestion::Page {
+-            url: with_root_slash(url),
++            url: opened,
+             title: shown
+                 .custom_title
+                 .filter(|t| !t.is_empty())
+                 .unwrap_or(shown.title)
+                 .to_owned(),
+             favicon: shown.favicon.map(str::to_owned),
+-            tab_id: Some(tab.clone()),
++            tab_id: Some(shown.id.clone()),
+             bookmarked: false,
+             visited: false,
+         })

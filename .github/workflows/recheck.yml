@@ -1,0 +1,82 @@
+name: Recheck the three fixes on the latest main
+on:
+  push:
+    branches: [ci/recheck-all]
+jobs:
+  recheck:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: typed-fragment-open-tab
+            crate: ardia-state
+            revert: git apply -R ../ci/fragment-fix-only.patch
+            tests: a_typed_address_keeps_its_fragment_when_an_open_tab_shows_the_page_at_another
+            test_args: --lib
+          - name: close-many-tab-below
+            crate: ardia-state
+            revert: git checkout HEAD~1 -- crates/ardia-state/src/actions/closing.rs
+            tests: several_closed_tabs_picks
+            test_args: --test close_in_group
+          - name: unpin-nested-pinned-folder
+            crate: ardia-ui
+            revert: git checkout HEAD~1 -- crates/ardia-ui/src/popovers/menu_items.rs
+            tests: unpin_on_a_tab_in_a_nested_pinned_folder_moves_it_to_the_tab_list
+            test_args: --lib
+    name: ${{ matrix.name }}
+    env:
+      CARGO_TERM_COLOR: never
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    defaults:
+      run:
+        working-directory: src
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: rb/${{ matrix.name }}
+          path: src
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: ci
+          persist-credentials: false
+      - uses: ./src/.github/actions/rust-env
+        with:
+          cache_prefix: recheck-${{ matrix.name }}-v1
+          lock_hash: ${{ hashFiles('src/rust-toolchain.toml', 'src/Cargo.lock') }}
+          linux_packages: "true"
+          use_lld: "true"
+      - name: Rustfmt
+        run: cargo fmt --check -p ${{ matrix.crate }}
+      - name: Clippy
+        run: cargo clippy --locked --no-deps -p ${{ matrix.crate }} --all-targets -- -D warnings
+      - name: New tests fail with the fix reverted
+        run: |
+          ${{ matrix.revert }}
+          git diff --stat
+          set +e
+          cargo test --locked -p ${{ matrix.crate }} ${{ matrix.test_args }} ${{ matrix.tests }} 2>&1 | tee "$RUNNER_TEMP/before.txt"
+          status=${PIPESTATUS[0]}
+          echo "exit: $status" | tee -a "$RUNNER_TEMP/before.txt"
+          git checkout -- .
+          git diff --exit-code
+          if [ "$status" = 0 ]; then echo "expected the new tests to fail without the fix"; exit 1; fi
+      - name: New tests pass with the fix
+        run: |
+          set -o pipefail
+          cargo test --locked -p ${{ matrix.crate }} ${{ matrix.test_args }} ${{ matrix.tests }} 2>&1 | tee "$RUNNER_TEMP/after.txt"
+      - name: Every crate test passes with the fix
+        run: |
+          set -o pipefail
+          cargo test --locked -p ${{ matrix.crate }} 2>&1 | tee "$RUNNER_TEMP/all.txt"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: recheck-${{ matrix.name }}
+          path: ${{ runner.temp }}/*.txt
+          if-no-files-found: ignore
